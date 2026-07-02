@@ -18,7 +18,7 @@ Exports (validated pixel-parity vs the MCP isolation recipe):
                 solid background rectangle. bbox placement is stable under clipsContent frames.
 MCP stays the fallback for anything REST can't render, and for translation (which needs Figma WRITES).
 """
-import os, sys, io, json, time, argparse, urllib.request, urllib.error
+import os, sys, io, json, time, re, argparse, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
@@ -144,6 +144,36 @@ def _first_text(n):
 def _has_text(n):
     return _first_text(n) is not None
 
+def _pill_label(n):
+    """Full visible label of a pill — its TEXT nodes concatenated in reading order (a button's
+    label can be split across runs). Used to CONFIRM whether a pill is really a CTA button."""
+    out = []
+    def go(m):
+        if m.get("type") == "TEXT" and m.get("characters"):
+            out.append(m["characters"])
+        for c in m.get("children", []):
+            go(c)
+    go(n)
+    return " ".join(out).replace("\xa0", " ").strip()
+
+_CODE_TOKEN = re.compile(r"[A-Za-z0-9]{5,}")
+def _is_cta(label):
+    """A real BUTTON has a call-to-action label — a short action phrase ('Learn More',
+    'Claim My 15% Off', 'Subscribe Now'). This is the reliable way to tell a button from a
+    look-alike pill: a descriptive CONTENT CARD ('Addresses the root cause of the problem'),
+    a COUPON-CODE chip ('Use code FLASH10'), etc. are pill-shaped but are NOT CTAs.
+    Test is length + code-token only (NO verb list) so it holds for translated CTAs too."""
+    if not label:
+        return False
+    words = label.split()
+    if len(label) > 32 or len(words) > 6:                       # a descriptive sentence, not a CTA
+        return False
+    if "code" in (w.lower() for w in words):                    # 'Use code FLASH10' coupon chip
+        return False
+    if any(any(c.isdigit() for c in w) and _CODE_TOKEN.fullmatch(w) for w in words):
+        return False                                            # a bare code token (FLASH10, SUPPORT10)
+    return True
+
 # ---------- facts distiller ----------
 def distill(doc, scale, fonts_available):
     fbb = doc["absoluteBoundingBox"]; fx, fy = fbb["x"], fbb["y"]
@@ -174,12 +204,13 @@ def distill(doc, scale, fonts_available):
         if is_button(n):
             t = _first_text(n); st = (t or {}).get("style", {})
             grad = any(f.get("type") in GRAD for f in fills)
-            buttons.append({**box(n), "id": n["id"], "label": (t or {}).get("characters", "")[:80],
+            label = _pill_label(n)
+            buttons.append({**box(n), "id": n["id"], "label": label[:80], "cta": _is_cta(label),
                             "fill": _solid(fills), "gradient": grad, "radius": round(_radius(n)),
                             "text_color": _solid(_vis_fills(t)) if t else None,
                             "font": st.get("fontFamily"), "size": st.get("fontSize"),
                             "weight": st.get("fontWeight")})
-            return  # do NOT recurse into a button (its label is not a standalone text)
+            return  # do NOT recurse into a pill (its label is not a standalone text)
         if n.get("type") == "TEXT":
             st = n.get("style", {}); chars = n.get("characters", "")
             fam = st.get("fontFamily"); base_c = _solid(fills)
@@ -220,9 +251,13 @@ def distill(doc, scale, fonts_available):
         cx, cy = (t["x0"] + t["x1"]) / 2, (t["y0"] + t["y1"]) / 2
         t["over_image"] = any(im["x0"] <= cx <= im["x1"] and im["y0"] <= cy <= im["y1"] for im in images)
 
-    # rough band suggestion (LLM finalizes): group units overlapping in y
+    # rough band suggestion (LLM finalizes): group units overlapping in y. A pill that is NOT a
+    # CTA (cta:false — a badge/coupon-chip/content-card) counts as an IMAGE unit (bake it), never
+    # a button, so its band is not mis-guessed as a native button.
     units = [{"y0": u["y0"], "y1": u["y1"], "t": k, "u": u}
-             for k, arr in (("text", texts), ("image", images), ("button", buttons)) for u in arr]
+             for k, arr in (("text", texts), ("image", images)) for u in arr]
+    units += [{"y0": b["y0"], "y1": b["y1"], "t": "button" if b.get("cta") else "image", "u": b}
+              for b in buttons]
     units.sort(key=lambda z: z["y0"])
     bands = []
     for z in units:
