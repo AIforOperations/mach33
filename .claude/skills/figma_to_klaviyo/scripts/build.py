@@ -191,8 +191,21 @@ def main():
     for b in blocks:
         r = b.get("role")
         if r == "image":
+            # width/height = the slice's ACTUAL uploaded pixel size (NOT the 600 display width).
+            # Klaviyo's in-editor Crop tool uses the block's stored width as its coordinate space and
+            # bakes onto the full-res source at 1:1; when stored width (600) < source px (900) a manual
+            # crop lands on the top-left corner (shifted/zoomed). Storing the real px makes crops bake
+            # true. Render is unaffected: Klaviyo clamps any block wider than the 600 content column
+            # back to 600 (img stays width="600" / width:100% / height:auto, so the stored height is
+            # inert -- no gap, no distortion), so the email is pixel-identical and keeps full sharpness.
+            # GUARD: never store < 600 (a heavily-downscaled sub-600 slice must still fill the column,
+            # not shrink) -> keep 600 there. NOTE: the KM sees "W 900" in Klaviyo's Image-layout panel;
+            # that is intentional -- resetting it to 600 reintroduces the crop bug.
+            from PIL import Image as _PImg
+            _pw, _ph = _PImg.open(b["_final"]).size
+            _bw, _bh = (_pw, _ph) if _pw >= 600 else (600, b["_height"])
             spec_blocks.append({"type": "image", "asset_id": b["_asset_id"], "src": b["_src"],
-                                "height": b["_height"], "alt": b.get("alt"),
+                                "width": _bw, "height": _bh, "alt": b.get("alt"),
                                 "href": b.get("href"), "bg": b.get("bg")})
         elif r == "text":
             spec_blocks.append({"type": "text", "content": b["content"], "bg": b.get("bg"), "pad": b.get("pad", [0,0,0,0])})
