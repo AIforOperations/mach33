@@ -25,11 +25,14 @@ def coerce_ints(styles):
             styles[k] = int(round(v))
     return styles
 
-def section(block):
+def section(blocks):
+    # ONE section holds ALL blocks (single full-width row/column), so the email is one
+    # draggable unit in Klaviyo instead of a separate section per block. `blocks` is the
+    # ordered list of built block dicts.
     return {"content_type": "section", "type": "section",
             "data": {"properties": {}, "display_options": {}, "styles": {}},
             "rows": [{"data": {"styles": {"column_layout": "1-column-full-width"}},
-                      "columns": [{"data": {}, "blocks": [block]}]}]}
+                      "columns": [{"data": {}, "blocks": blocks}]}]}
 
 def img_block(b):
     # No per-block inner_padding: the global base-styles already zero it (full-bleed,
@@ -149,7 +152,7 @@ def main():
         if sd["style_type"] == "base-styles":
             sd["styles"]["content_background_color"] = "#FFFFFF"
         coerce_ints(sd["styles"])  # a fractional override (e.g. line via letter_spacing) would 400
-    sections = [section(BUILDERS[b["type"]](b)) for b in blocks]
+    sections = [section([BUILDERS[b["type"]](b) for b in blocks])]
     body = {"properties": {"css_class": "root-container"},
             "styles": {"background_color": "#FFFFFF", "width": width},  # HARD RULE: always white canvas
             "sections": sections}
