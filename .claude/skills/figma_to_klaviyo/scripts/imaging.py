@@ -5,11 +5,13 @@ Subcommands:
   compress <in> <out> [--quality 82] [--format auto|jpg|png] [--max-bytes N]
        auto: alpha OR flat/few-color (<=4096 colors: text, graphics, flat fills) -> PNG;
        photographic / many-color (no alpha) -> JPEG q.
-       png path: a HARD-edge cutout (logo/text/icons) quantizes to 256 colors (FASTOCTREE).
-       a SMOOTH-alpha cutout (soft glow / drop shadow / feathered edge — a big swathe of
-       partial alpha) takes a TRUECOLOR path instead: quantize RGB only, keep 8-bit alpha,
-       downscale to fit a byte cap (default 250KB) — a 256-color palette would BAND the
-       alpha gradient into visible rings. --max-bytes steps JPEG quality down / sets the
+       png path: PHOTOGRAPHIC content (>4096 RGB colors) NEVER palette-quantizes (256 colors
+       posterizes skin/sky) — truecolor RGBA, full-depth RGB + 8-bit alpha, downscaled to fit
+       the byte cap. A HARD-edge FLAT cutout (logo/text/icons) quantizes to 256 (FASTOCTREE,
+       tiny + visually exact). A flat SMOOTH-alpha cutout (glow/shadow) keeps truecolor with
+       RGB quantized, 8-bit alpha (a 256-color palette would BAND the alpha into rings).
+       OPAQUE flat art saves LOSSLESS (quantizing banded gradients + gave each slice its own
+       palette -> tone seams between slices). --max-bytes steps JPEG quality down / sets the
        smooth-alpha PNG cap.
   detect <image> [--frac 0.5] [--y0 N] [--y1 N]
        find light "pill" bands (native-button candidates); merges bands split by dark
@@ -106,36 +108,48 @@ def cmd_compress(a):
     real_alpha = False
     if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
         real_alpha = im.convert("RGBA").getchannel("A").getextrema()[0] < 250  # a pixel is actually transparent
+    # PHOTOGRAPHIC content (>4096 distinct RGB colors) must NEVER palette-quantize: 256
+    # colors posterizes skin/sky into blotches (the Qamar hero). Photos keep FULL color
+    # depth; size is bounded ONLY by downscaling (sheds pixels gracefully, never tone).
+    photo = im.convert("RGB").getcolors(maxcolors=4096) is None
     fmt = a.format
     if fmt == "auto":
         # alpha -> PNG; flat / few-color (text, graphics, flat fills) -> PNG; photographic -> JPEG
-        fmt = "png" if (real_alpha or im.convert("RGB").getcolors(maxcolors=4096) is not None) else "jpg"
+        fmt = "png" if (real_alpha or not photo) else "jpg"
     if fmt == "png":
         if real_alpha:
             rgba = im.convert("RGBA")
             ab = rgba.getchannel("A").tobytes()
             soft = sum(1 for v in ab if 12 < v < 243) / max(1, len(ab))  # fraction of partial-alpha px
-            # A broad SMOOTH-alpha swathe (>8%) is a glow / soft shadow that FASTOCTREE would
-            # band into visible rings -> truecolor path. A hard-edge cutout (even a detailed
-            # logo) sits well under 8% partial alpha, so it stays FASTOCTREE (tiny file).
-            if soft > 0.08:
-                # SMOOTH-alpha cutout (soft glow / drop shadow / feathered photo edge): a 256-color
-                # palette quantizes the alpha gradient into ~8-16 steps -> visible concentric RINGS.
-                # Keep alpha at full 8-bit, quantize ONLY the RGB, emit a TRUECOLOR RGBA PNG. The
-                # alpha gradient is heavy, so bound size by downscaling (default cap 250KB).
+            # TRUECOLOR path for: photographic content (any alpha profile), and SMOOTH-alpha
+            # swathes (>8% partial alpha = glow / soft shadow / feathered edge) that FASTOCTREE
+            # would band into visible rings. A hard-edge FLAT cutout (logo/text/icons) stays
+            # on the palette path below: tiny file, visually exact for few-color art.
+            if photo or soft > 0.08:
                 cap = a.max_bytes or 250_000
                 w0, h0 = rgba.size
                 for scale in (1.0, 0.9, 0.8, 0.72, 0.64, 0.56, 0.5):
                     src = rgba if scale == 1.0 else rgba.resize((max(1, round(w0 * scale)), max(1, round(h0 * scale))), Image.LANCZOS)
                     r, g, b, al = src.split()
-                    rgb_q = Image.merge("RGB", (r, g, b)).quantize(colors=256, method=Image.MEDIANCUT).convert("RGB")
-                    Image.merge("RGBA", (*rgb_q.split(), al)).save(a.outfile, "PNG", optimize=True)
+                    if photo:
+                        rgb_out = Image.merge("RGB", (r, g, b))      # full-depth RGB, alpha 8-bit
+                    else:
+                        # flat glow: 256 RGB colors is visually exact and much smaller; keep
+                        # alpha at full 8-bit (quantizing IT is what caused concentric rings)
+                        rgb_out = Image.merge("RGB", (r, g, b)).quantize(colors=256, method=Image.MEDIANCUT).convert("RGB")
+                    Image.merge("RGBA", (*rgb_out.split(), al)).save(a.outfile, "PNG", optimize=True)
                     if os.path.getsize(a.outfile) <= cap: break
             else:
-                # HARD-edge cutout (logo/text/icons/flat shapes): FASTOCTREE keeps alpha, tiny file
+                # HARD-edge FLAT cutout (logo/text/icons/flat shapes): FASTOCTREE keeps alpha, tiny file
                 rgba.quantize(colors=256, method=Image.FASTOCTREE).save(a.outfile, "PNG", optimize=True)
         else:
-            im.convert("RGB").quantize(colors=256, method=Image.MEDIANCUT).save(a.outfile, "PNG", optimize=True)
+            # OPAQUE few-color art (photographs already routed to JPEG): save LOSSLESS. Quantizing
+            # to 256 banded smooth gradients and gave each slice its own palette (visible tone
+            # seams between adjacent slices). If a pathological band exceeds the byte budget,
+            # fall back to the old 256-color quantize rather than blow the upload cap.
+            im.convert("RGB").save(a.outfile, "PNG", optimize=True)
+            if a.max_bytes and os.path.getsize(a.outfile) > a.max_bytes:
+                im.convert("RGB").quantize(colors=256, method=Image.MEDIANCUT).save(a.outfile, "PNG", optimize=True)
     else:
         if real_alpha:
             sys.stderr.write("warning: --format jpg on a transparent image flattens alpha onto BLACK; use png/auto for a cutout.\n")
