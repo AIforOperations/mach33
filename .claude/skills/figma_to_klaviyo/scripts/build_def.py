@@ -8,7 +8,24 @@ Usage:
 Spec format: see references/klaviyo_api.md. Produces a clean definition with NO id/data_id
 (safe for both create and patch). `target.mode` = "create" (default) or "patch" (+ id).
 """
-import sys, os, json
+import sys, os, json, re
+
+# Figma auto-typesets straight quotes into curly ones. Inside a Klaviyo merge tag the designer
+# put in the copy ({{ first_name|default:’there’ }}) that is a Django SYNTAX ERROR: the template
+# SAVES fine but /api/template-render — and the real send — reject it. Restore ASCII quotes
+# INSIDE {{...}}/{%...%} spans only; the copy's real typography outside tags stays untouched.
+_TAG_SPAN = re.compile(r"{[{%].*?[%}]}", re.S)
+_SMART_QUOTES = {"‘": "'", "’": "'", "“": '"', "”": '"'}
+
+def untypeset_tags(s):
+    if not isinstance(s, str) or ("{{" not in s and "{%" not in s):
+        return s
+    def _fix(m):
+        t = m.group(0)
+        for k, v in _SMART_QUOTES.items():
+            t = t.replace(k, v)
+        return t
+    return _TAG_SPAN.sub(_fix, s)
 
 # Klaviyo rejects non-integer values for these style numerics (e.g. letter_spacing
 # 1.36 -> HTTP 400). line_height / mobile_line_height are floats and are NOT here.
@@ -41,7 +58,7 @@ def img_block(b):
     if b.get("bg"): s["block_background_color"] = b["bg"]  # transparent-cutout dark-opt: themeable block bg = design fill color
     coerce_ints(s)
     return {"content_type": "block", "type": "image", "data": {
-        "properties": {"dynamic": False, "alt_text": b.get("alt"), "asset_id": str(b["asset_id"]),
+        "properties": {"dynamic": False, "alt_text": untypeset_tags(b.get("alt")), "asset_id": str(b["asset_id"]),
                        "href": b.get("href"), "src": b["src"]},
         "display_options": {},
         "styles": s}}
@@ -69,7 +86,7 @@ def text_block(b):
     if b.get("bg"): s["block_background_color"] = b["bg"]
     coerce_ints(s)
     return {"content_type": "block", "type": "text",
-            "data": {"content": b["content"], "display_options": {}, "styles": s}}
+            "data": {"content": untypeset_tags(b["content"]), "display_options": {}, "styles": s}}
 
 def button_block(b):
     pad = _pad(b.get("pad", [18, 50]), 2, "button")
@@ -88,7 +105,7 @@ def button_block(b):
          "mobile_stretch_content": True}
     coerce_ints(s)
     return {"content_type": "block", "type": "button", "data": {
-        "content": b["label"], "properties": {"href": b.get("href")}, "display_options": {},
+        "content": untypeset_tags(b["label"]), "properties": {"href": b.get("href")}, "display_options": {},
         "styles": s}}
 
 BUILDERS = {"image": img_block, "text": text_block, "button": button_block}
