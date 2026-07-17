@@ -550,7 +550,10 @@ def _resolve_font(css, figma_family):
         return "UPLOADED", _font_stack(uploaded[k])
     if k and k in web:
         return "WEB", _font_stack(web[k])
-    return "FALLBACK", _font_stack(None)                 # rare: account has neither -> Poppins fallback
+    # Account carries neither: KEEP the design's family first (the spec is "the Figma font,
+    # else Poppins") — clients that can load it still render it; everything else falls to
+    # Poppins. Resolution may upgrade a name to its hosted alias, never drop the design font.
+    return "FALLBACK", _font_stack(figma_family)
 
 def _cmd_fonts(a, key, rev, store):
     public = _account_public(key, rev, store)
