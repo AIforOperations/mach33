@@ -533,14 +533,13 @@ def _parse_fonts_css(css):
     return uploaded, web
 
 def _font_stack(primary):
-    # exact Figma font first, Poppins as the fallback, then web-safe. Poppins-only when no exact match.
-    out = []
-    if primary:
-        out.append("'%s'" % primary)
-    if _norm(primary or "") != "poppins":                # don't duplicate when primary already IS web Poppins
-        out.append("'Poppins'")
-    out += ["Helvetica", "Arial", "sans-serif"]
-    return ", ".join(out)
+    # KLAVIYO-CANONICAL stack: exactly ONE family + the web-safe tail Klaviyo's editor writes
+    # itself ('Inter', Arial, 'Helvetica Neue', Helvetica, sans-serif — verified against
+    # editor-authored templates AND live in the editor 2026-07-17). The editor LOADS a webfont
+    # only for this shape; a second custom family in the stack (the old "'X', 'Poppins', ..."
+    # form) breaks its parser and the KM sees Arial/Helvetica instead of the design font.
+    # Poppins is the fallback FAMILY when no design font is known — never a hidden second entry.
+    return "'%s', Arial, 'Helvetica Neue', Helvetica, sans-serif" % (primary or "Poppins")
 
 def _resolve_font(css, figma_family):
     # returns (tier, stack). tier: UPLOADED | WEB | FALLBACK.
@@ -550,9 +549,11 @@ def _resolve_font(css, figma_family):
         return "UPLOADED", _font_stack(uploaded[k])
     if k and k in web:
         return "WEB", _font_stack(web[k])
-    # Account carries neither: KEEP the design's family first (the spec is "the Figma font,
-    # else Poppins") — clients that can load it still render it; everything else falls to
-    # Poppins. Resolution may upgrade a name to its hosted alias, never drop the design font.
+    # Account carries neither: KEEP the design's family (the spec is "the Figma font, else
+    # Poppins") — Klaviyo's editor loads ANY Google font by name from a canonical stack
+    # (verified live: Cormorant Garamond rendered on an account that configures no such font),
+    # so the design font renders in every case it possibly can. Only a design with NO known
+    # font at all falls back to the Poppins family (via _font_stack(None)).
     return "FALLBACK", _font_stack(figma_family)
 
 def _cmd_fonts(a, key, rev, store):
