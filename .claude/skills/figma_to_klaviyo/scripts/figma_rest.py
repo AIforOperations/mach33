@@ -50,8 +50,17 @@ def _get(url):
             return urllib.request.urlopen(urllib.request.Request(url, headers=HDR), timeout=180).read()
         except urllib.error.HTTPError as e:
             if e.code in (429, 404, 500, 502, 503, 504) and attempt < 5:
-                ra = e.headers.get("Retry-After")
-                time.sleep(float(ra) if ra else 1.5 * (2 ** attempt)); continue
+                # Retry-After can be an HTTP-date or hostile (negative) — parse defensively
+                try:
+                    ra = float(e.headers.get("Retry-After")) if e.headers.get("Retry-After") else None
+                except (ValueError, TypeError):
+                    ra = None
+                time.sleep(max(0.0, ra) if ra is not None else 1.5 * (2 ** attempt)); continue
+            raise
+        except OSError:
+            # URLError / timeout / connection reset: transient network faults retry too
+            if attempt < 5:
+                time.sleep(1.5 * (2 ** attempt)); continue
             raise
 
 def _dl(url):
@@ -176,6 +185,9 @@ def _is_cta(label):
 
 # ---------- facts distiller ----------
 def distill(doc, scale, fonts_available):
+    if not doc.get("absoluteBoundingBox"):
+        raise ValueError("that node has no bounding box (a page/document link can't be parsed "
+                         "directly) — link a specific email frame")
     fbb = doc["absoluteBoundingBox"]; fx, fy = fbb["x"], fbb["y"]
     W, H = round(fbb["width"] * scale), round(fbb["height"] * scale)
     base_hex = _solid(_vis_fills(doc))
@@ -287,10 +299,14 @@ def distill(doc, scale, fonts_available):
 
 # ---------- exports ----------
 def _is_bg_rect(child, fw, fh):
+    # A real background sheet is CHILDLESS (a rect / an image fill). A full-frame auto-layout
+    # WRAPPER with its own bg fill + all the sections inside must never match: skipping it would
+    # empty the whole transparent export (blank cutouts downstream).
     bb = child.get("absoluteBoundingBox") or {}
     covers = bb.get("width", 0) >= 0.98 * fw and bb.get("height", 0) >= 0.98 * fh
     solid = any(f.get("type") == "SOLID" and f.get("visible", True) for f in child.get("fills", []))
-    return bool(bb) and covers and solid and not child.get("cornerRadius")
+    return (bool(bb) and covers and solid and not child.get("cornerRadius")
+            and not child.get("children"))
 
 def export_from_doc(doc, file_key, node_id, scale, outdir, place="bbox"):
     fbb = doc["absoluteBoundingBox"]; fx, fy = fbb["x"], fbb["y"]
