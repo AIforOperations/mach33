@@ -130,12 +130,12 @@ not found), **STOP**: the machine is NOT safe for Figma writes. Fix `python3` (s
   lists them with keys MASKED (offline). A fresh dummy-only `.env` just prints "No stores wired" — that is fine.
 
 ## 11. Claude Code wiring
-- The human must be signed into Claude Code with the SHARED Claude account, so the **Figma
+- The human must be signed into Claude Code with the Mach33 Claude account, so the **Figma
   account Connector** loads. NOTE: an account Connector may NOT appear in `claude mcp list`
   (that lists project `.mcp.json` servers like `playwright`, not account Connectors). Confirm
   Figma instead by asking Claude to do a small Figma READ (e.g. `get_metadata` on any node), or
   by checking claude.ai -> Settings -> Connectors. If a Figma read works, Figma is wired. If not,
-  they are not on the shared account, or the Connector is not added.
+  they are not on the Mach33 Claude account, or the Connector is not added.
 - The skill pre-approves Figma under both names (`mcp__figma__*` and the connector's
   `mcp__claude_ai_Figma__*`), so either setup works without repeated prompts.
 - On first open of the project, approve the hook + the Playwright MCP server if prompted.

@@ -31,7 +31,7 @@ translating only the words. See the skill's translation flow (`references/transl
   re-run `SETUP.md` (a broken guard is fail-open).
 - **Reproduce the approved design exactly**: never change its colors; keep live text editable
   in the Klaviyo editor.
-- Sign in to Claude Code with the **shared Claude account**; the Figma connection rides on it.
+- Sign in to Claude Code with the **Mach33 Claude account**; the Figma connection rides on it.
 - The Klaviyo keys live in the `.env` at the repo root (given to each teammate separately, never
   committed; scripts read the FILE, not a shell variable). Besides the shared dummy `KLAVIYO_API_KEY`,
   the `.env` holds one client account per store (`KLAVIYO_STORE_<SLUG>_*`). **Push to a real store

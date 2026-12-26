@@ -5,7 +5,7 @@ Claude Code. Runs on **macOS and Windows**.
 
 ## One-time setup (per machine)
 
-1. Install **Claude Code Desktop** and sign in with the **shared Mach33 Claude account**.
+1. Install **Claude Code Desktop** and sign in with the **Mach33 Claude account**.
    That is what makes Figma work. There is **no per-machine Figma login and no GitHub login**,
    the repo is public, so cloning needs no sign-in.
 2. Save the **`.env` file** you were given somewhere easy to find (your Desktop is fine).
@@ -36,7 +36,7 @@ that language.
 
 ## Good to know
 
-- Always sign in to Claude Code with the **shared Claude account** (the Figma connection
+- Always sign in to Claude Code with the **Mach33 Claude account** (the Figma connection
   rides on it; a personal API-key login will not see Figma).
 - The **`.env`** holds the Klaviyo keys (the shared dummy account, plus one key per client store
   once it is set up). It is given to you separately, lives only on your machine, and is never in

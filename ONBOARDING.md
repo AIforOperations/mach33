@@ -5,7 +5,7 @@ clone-and-run: Claude does all the technical work; the person only clicks prompt
 one file.
 
 ## Send them three things
-1. The **shared Mach33 Claude account** login.
+1. The **Mach33 Claude account** login.
 2. The **`.env`** file (it lives at `mach33/.env`) — the Klaviyo key; it is never in the repo.
 3. **The quickstart below** — everything they need in one place, including the prompt they paste.
 
@@ -17,13 +17,13 @@ Setup is clone-and-run. Claude does all the technical stuff. You only do two sma
 in one file, and (on Windows) restart the app once.
 
 ### Before you start, get these three things
-1. The **shared Mach33 Claude account** login (this is what connects Figma, don't use a personal login).
+1. The **Mach33 Claude account** login (this is what connects Figma, don't use a personal login).
 2. The **`.env`** file you were sent (holds the Klaviyo keys, never lives in the repo). Save it
    somewhere easy, your Desktop is fine.
 3. The **prompt** below.
 
 ### Step by step
-1. Install **Claude Code Desktop** and sign in with the shared Mach33 account.
+1. Install **Claude Code Desktop** and sign in with the Mach33 Claude account.
 2. Open any empty folder in Claude Code.
 3. Paste the prompt (below) and send it. Claude asks your first name once, then runs the whole
    setup on its own: installs git, Node, Python, Playwright, the image library, clones the repo
@@ -53,5 +53,5 @@ Set me up for the Figma-to-Klaviyo tool and run the whole setup end to end, star
 
 ## Before you roll this out
 - Do **one real install yourself first, ideally on Windows**, to validate.
-- Confirm the **Figma Connector** is on the shared Claude account (claude.ai -> Settings -> Connectors); everyone inherits it from there.
+- Confirm the **Figma Connector** is on the Mach33 Claude account (claude.ai -> Settings -> Connectors).
 - Make sure the **`.env`** has the key you intend (rotate the dummy key first if needed).
